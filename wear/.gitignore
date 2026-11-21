@@ -1,0 +1,4 @@
+local.properties
+app/src/main/java/pro/enriquez/vida/watch/Config.java
+build/
+.gradle/

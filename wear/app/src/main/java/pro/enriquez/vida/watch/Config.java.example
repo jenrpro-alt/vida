@@ -1,0 +1,7 @@
+package pro.enriquez.vida.watch;
+
+/** Copia este archivo como Config.java y pon tu token de acceso de larga duración de Home Assistant. */
+final class Config {
+    static final String TOKEN = "PEGA_AQUI_TU_TOKEN";
+    private Config() {}
+}
