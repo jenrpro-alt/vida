@@ -1534,6 +1534,7 @@ function connect(){
 function boot(){
   send({type:'get_states'},function(r){(r.result||[]).forEach(function(e){S.states[e.entity_id]=e});render();loadTodo();loadEvents();syncMoto()});
   send({type:'subscribe_events',event_type:'state_changed'});
+  mwInit();
   send({type:'frontend/get_user_data',key:'vida_bitacora'},function(r){var v=r.result&&r.result.value;S.dl=(v&&v.dl)?v.dl:{};if(!(v&&v.dl))saveDl();render()});
   loadCp();
   send({type:'frontend/get_user_data',key:'vida_data'},function(r){var v=r.result&&r.result.value;
@@ -1902,11 +1903,35 @@ SCREENS.moto=function(){
   if(c.kmL)rowsM.push(row({ic:IC.fuel,t:'Rendimiento real',s:'Promedio de tus últimos tanqueos',r:'<span class="on-t">'+c.kmL.toFixed(1)+' km/L</span>'}));
   h+=card('Mantenimiento','<div class="bar"><i style="width:'+c.pct+'%"></i></div>'+tiles(rowsM)+chips(['<button class="btn p" id="mo_t">Registrar tanqueo</button>','<button class="btn" id="mo_o">Cambié el aceite</button>','<button class="btn" id="mo_e">Ajustar datos</button>']));
   var live=S.states[MH.odo]?'Sincronizado con tu app TVS':'Esperando datos de tu app TVS';
-  h+=card('Conexión con tu app TVS','<div class="hint">'+live+'. Tu app puede enviar el odómetro (y los trips) a Home Assistant: entidades <b>input_number.moto_odo</b>, <b>moto_trip_gasolina</b> y <b>moto_trip_aceite</b>. Si solo llega el odómetro, Vida suma los km a los trips y calcula el gasto real.</div>');
+  h+=card('Conexión con tu app TVS','<div class="hint">'+live+'. '+(MW.url?'Enlace listo: tu app TVS debe enviar un <b>POST</b> con JSON a esta dirección cada vez que uses la moto. Campos: <b>odo</b> (km), y opcionales <b>trip_gasolina</b> y <b>trip_aceite</b>. Ejemplo: <b>{"odo":18350}</b>. Si solo llega el odómetro, Vida suma los km a los trips.':(MW.st==='err'?'No se pudo crear el enlace: '+esc(MW.msg||'sin respuesta')+'.':'Creando el enlace con Home Assistant…'))+'</div>'+(MW.url?chips(['<button class="btn p" id="mw_c">Copiar dirección</button>','<button class="btn" id="mw_n">Generar otra</button>']):(MW.st==='err'?chips(['<button class="btn p" id="mw_r">Reintentar</button>']):'')));
   var mkm=function(it){return row({ic:IC.moto,t:esc(it.name)+(it.demo?' <span class="badge">ejemplo</span>':''),s:new Date(it.date+'T00:00').toLocaleDateString('es-CO',{day:'numeric',month:'short',year:'numeric'}),r:itemBadge(it),at:'data-it="'+it.id+'"'})};
   h+=list.length?rangeCards(list,mkm):card('Documentos y fechas','<div class="empty">Nada registrado.</div>');
   h+='<button class="btn p f" data-add="moto">+ Agregar</button>';
   return h};
+// ---------- Enlace app TVS -> Vida: webhook en Home Assistant (la dirección secreta se genera aquí, nunca va al repositorio)
+var MW={url:'',st:'',msg:'',busy:0},MWID='vida_moto_tvs';
+function mwF(path,opt){opt=opt||{};opt.headers={Authorization:'Bearer '+S.tok,'Content-Type':'application/json'};return fetch(S.base.replace(/\/$/,'')+path,opt)}
+function mwRand(){var a=new Uint8Array(18);crypto.getRandomValues(a);return 'vida_moto_'+Array.prototype.map.call(a,function(b){return ('0'+b.toString(16)).slice(-2)}).join('')}
+function mwCopy(t,b){var ta=document.createElement('textarea');ta.value=t;ta.style.cssText='position:fixed;opacity:0;user-select:text';document.body.appendChild(ta);ta.focus();ta.select();try{document.execCommand('copy');b.textContent='Copiado'}catch(e){b.textContent='No se pudo copiar'}ta.remove()}
+function mwCfg(w){
+  var v=function(k){return "(j.get('"+k+"') if j.get('"+k+"') is not none else trigger.query.get('"+k+"'))"};
+  var g=function(n,a,b,c){return "{{ ["+v(a)+","+v(b)+","+v(c)+"]|reject('none')|first|default("+n+")|float("+n+") }}"};
+  var set=function(v,ent,min){return{if:[{condition:'template',value_template:'{{ '+v+' > '+min+' }}'}],then:[{service:'input_number.set_value',target:{entity_id:ent},data:{value:'{{ '+v+' }}'}}]}};
+  return{alias:'Vida moto tvs',description:'Recibe odómetro y trips de la app TVS y los guarda en los input_number que lee Vida.',mode:'queued',
+    trigger:[{platform:'webhook',webhook_id:w,allowed_methods:['POST','PUT'],local_only:false}],
+    variables:{j:'{{ trigger.json if (trigger.json is defined and trigger.json) else {} }}',odo:g(0,'odo','odometro','odometer'),tg:g(-1,'trip_gasolina','trip1','tripFuel'),ta:g(-1,'trip_aceite','trip2','tripOil')},
+    action:[set('odo','input_number.moto_odo',0),set('tg','input_number.moto_trip_gasolina',-1),set('ta','input_number.moto_trip_aceite',-1)]}
+}
+function mwInit(force){
+  if(MW.busy||!S.tok||!S.base)return;MW.busy=1;
+  var done=function(st,msg){MW.busy=0;MW.st=st;MW.msg=msg||'';if(S.scr==='moto')softRender()};
+  var mk=function(){var w=mwRand();return mwF('/api/config/automation/config/'+MWID,{method:'POST',body:JSON.stringify(mwCfg(w))}).then(function(r){if(!r.ok)throw new Error('HA respondió '+r.status);MW.url=S.base.replace(/\/$/,'')+'/api/webhook/'+w;done('ok')})};
+  (force&&MW.st===''&&!MW.url&&S.mwForce!==false?mk():mwF('/api/config/automation/config/'+MWID).then(function(r){
+    if(r.status===404)return mk();
+    if(!r.ok)throw new Error('HA respondió '+r.status);
+    return r.json().then(function(c){var t=c.trigger&&c.trigger[0],w=t&&t.webhook_id;if(!w)return mk();MW.url=S.base.replace(/\/$/,'')+'/api/webhook/'+w;done('ok')})
+  })).catch(function(e){done('err',(e&&e.message)||'sin conexión')});
+}
 function openMoto(){
   var M=S.D.moto,F=[['odo','Odómetro (km)'],['tripFuel','Trip 1 · gasolina (km)'],['tripOil','Trip 2 · aceite (km)'],['range','Autonomía de un tanque (km)'],['oilEvery','Cambio de aceite cada (km)'],['chainAt','Último lubricado de cadena (km del odómetro, 0 = no usar)'],['chainEvery','Cadena cada (km, 0 = no usar)'],['washEvery','Lavar cada (días)']];
   modalShell('<div class="tt" style="font-size:24px;line-height:28px">Datos de la moto</div>'+F.map(function(f){return '<label>'+f[1]+'</label><input id="mo_'+f[0]+'" type="number" inputmode="numeric" value="'+M[f[0]]+'">'}).join('')+'<label>Último lavado</label><input id="mo_washLast" type="date" value="'+M.washLast+'"><div class="acts"><button class="btn p" id="mo_s">Guardar</button><button class="btn" id="mo_x">Cerrar</button></div>');
@@ -2496,6 +2521,9 @@ function bind(){
   q('[data-eqadd]',function(b){b.onclick=function(){openEquip()}});
   var me=$('#mo_e');if(me)me.onclick=openMoto;
   var mt=$('#mo_t');if(mt)mt.onclick=openTanqueo;
+  var mc=$('#mw_c');if(mc)mc.onclick=function(){var u=MW.url;try{navigator.clipboard.writeText(u).then(function(){mc.textContent='Copiado'},function(){mwCopy(u,mc)})}catch(e){mwCopy(u,mc)}};
+  var mn=$('#mw_n');if(mn)mn.onclick=function(){if(confirm('Se generará una dirección nueva y la anterior dejará de funcionar. ¿Continuar?')){MW.url='';MW.st='';render();mwInit(true)}};
+  var mr=$('#mw_r');if(mr)mr.onclick=function(){MW.st='';render();mwInit(true)};
   var mi=$('#mo_o');if(mi)mi.onclick=function(){swipeConfirm('Cambio de aceite','El Trip 2 vuelve a 0.',function(){S.D.moto.tripOil=0;saveD();pushMoto();render()})};
   var ns=$('#a_ns');if(ns)ns.onclick=function(){S.D.name=$('#a_name').value.trim()||'Juan';saveD();render()};
   q('[data-cat]',function(b){b.onclick=function(){CAT.on=!CAT.on;S.D.cat=CAT.on;saveD();render()}});
