@@ -202,6 +202,9 @@ body.dh .stk .row{background:var(--surface-3);border-radius:var(--dh-radius-fiel
 .sheet{width:100%;max-width:520px;background:rgba(255,250,250,.97);border:1px solid var(--glass-border);backdrop-filter:var(--glass-blur);-webkit-backdrop-filter:var(--glass-blur);border-radius:var(--radius-card-lg) var(--radius-card-lg) 0 0;padding:var(--space-6) var(--space-6) calc(var(--space-6) + env(safe-area-inset-bottom));max-height:90vh;overflow:auto;box-shadow:var(--shadow-glass)}
 .sheet label,label.hint{font-size:14px;color:var(--text-secondary);display:block;margin-top:var(--space-2)}
 .acts{display:flex;gap:var(--space-2);margin-top:var(--space-4)}.acts .btn{flex:1}
+.slt{display:flex;flex-direction:column}.slt>div{display:grid;grid-template-columns:minmax(0,1.7fr) repeat(4,minmax(0,1fr));gap:6px;padding:10px 0;border-top:1px solid var(--hair);font-size:14px;line-height:18px;align-items:center}.slt span+span{text-align:right}.slt .slh{border-top:0;font-size:12px;color:var(--text-secondary)}
+[id^=sl_] .chip.on,[id^=vt_] .chip.on{background:var(--ac-soft);border-color:var(--ac)}
+input.slr{padding:0;height:36px;border:0;background:none;box-shadow:none;accent-color:var(--ac)}
 .empty{font-size:15px;color:var(--text-secondary);padding:4px 0}
 .chk{width:24px;height:24px;border-radius:50%;border:1.5px solid var(--text-secondary);flex-shrink:0}.chk.d{background:var(--active-fill);border-color:var(--active-fill)}
 .done .n{text-decoration:line-through;color:var(--text-secondary)}
@@ -1644,7 +1647,7 @@ function boot(){
   send({type:'subscribe_events',event_type:'state_changed'});
   mwInit();
   send({type:'frontend/get_user_data',key:'vida_bitacora'},function(r){var v=r.result&&r.result.value;S.dl=(v&&v.dl)?v.dl:{};if(!(v&&v.dl))saveDl();render()});
-  loadCp();
+  loadCp();loadSl();
   send({type:'frontend/get_user_data',key:'vida_data'},function(r){var v=r.result&&r.result.value;
     if(v){S.D={items:v.items||[],hid:v.hid||{},pin:v.pin||'',hidInit:v.hidInit,map:v.map||{},furn:v.furn||[],closet:v.closet||[],equip:v.equip||[],moto:v.moto||null,seeded:v.seeded,name:v.name,cat:v.cat,fraat:v.fraat||null,rcm:v.rcm||{},rcx:v.rcx||{},trashFix:v.trashFix,plan:v.plan||null}}
     var nm1=normMoto();seedDemo();if(normTrash())nm1=true;S.dataLoaded=true;if(S.D.plan&&window.applyPlan)window.applyPlan(S.D.plan);if(nm1)saveD();syncMoto();if(S.D.cat===false)CAT.on=false;initHid();render();frSync()});
@@ -1974,7 +1977,7 @@ SCREENS.menu=function(){
   h+=card('Día a día',tiles([M(IC.cal,'Calendario','Mes completo','agenda'),M(IC.cal,'Bitácora Neat','Oficina, casa, finde y permisos','bitacora'),M(IC.cart,'Recompras',pend.length+' por comprar','compras'),M(IC.pulse,'Avisos','Vencimientos y alertas','avisos'),M(IC.tkt,'Cupones',(S.cp||[]).filter(cpAlive).length+' vigentes','cupones')]));
   h+=card('Casa',tiles([M(IC.map,'Casa 3D','Dos plantas, dispositivos','casa'),M(IC.casa,'Plano de la casa','Medidas reales, puertas y muebles','plano'),M(IC.map,'Cámaras','CareCam Pro','camaras'),M(IC.robot,'Bartolo','Aspiradora','bartolo'),M(IC.trash,'Aseo y basura','Tareas y horarios','aseo'),M(IC.battery,'Equipos',eq.length+' registrados','equipos')]));
   h+=card('Moto',tiles([M(IC.moto,'Apache RTR 160 4V','Odómetro, mantenimiento y enlace con la app TVS','moto')]));
-  h+=card('Personal y dinero',tiles([M(IC.card,'Suscripciones',pl(subs.length,'activa','activas'),'subs'),M(IC.card,'Fraat',frOn()?'Conectado':'Sin conectar','fraat'),M(IC.scissors,'Barbería','Miguel','barb'),M(IC.hanger,'Closet',(S.D.closet||[]).length+' prendas','closet'),M(IC.pulse,'Salud','Protegido con PIN','med')]));
+  h+=card('Personal y dinero',tiles([M(IC.card,'Suscripciones',pl(subs.length,'activa','activas'),'subs'),M(IC.card,'Fraat',frOn()?'Conectado':'Sin conectar','fraat'),M(IC.scissors,'Barbería','Miguel','barb'),M(IC.hanger,'Closet',(S.D.closet||[]).length+' prendas','closet'),M(IC.pulse,'Salud','Protegido con PIN','med'),M(IC.pulse,'Sueño y vértigo','Registro de la mañana, con PIN','sueno')]));
   h+=card('Sistema',tiles([M(IC.menu,'Ajustes','Perfil, PIN, respaldo, gato, calendarios','ajustes'),M(IC.pulse,'Lo que falta','Pendientes para completar Vida','pend')]));
   h+=card('Conexión','<div class="rows">'+row({t:'Hub',s:esc(S.base),r:'<span class="'+(S.ready?'on-t':'bad-t')+'">'+(S.ready?'Conectado':'Sin conexión')+'</span>'})+'</div><button class="btn w f" id="logout">Desconectar este dispositivo</button>');
   return h;
@@ -2202,6 +2205,86 @@ function cpModal(id){
     var dl=$('#cp_del');if(dl)dl.onclick=function(){if(confirm('¿Eliminar este cupón?')){S.cp=S.cp.filter(function(c){return c.id!==t.id});saveCp();closeModal()}};
   };draw();
 }
+// ---------- Sueño y vértigo (datos solo en el usuario de Home Assistant; nada personal va en este archivo: el repositorio es público)
+S.sl=null;S.slOk=0;
+function loadSl(){send({type:'frontend/get_user_data',key:'vida_sueno'},function(r){if(r.success===false)return;var v=(r.result&&r.result.value)||{};S.sl={n:v.n||{},v:v.v||[],f:v.f||[]};S.slOk=1;softRender()})}
+function saveSl(){if(S.ready&&S.slOk)send({type:'frontend/set_user_data',key:'vida_sueno',value:S.sl})}
+var SLP=[['der','Lado derecho'],['izq','Lado izquierdo'],['sup','Boca arriba'],['mix','Varias'],['ns','No sé']];
+var SLX=[['giro','Tope en la espalda'],['cama','Cama inclinada'],['alm','Almohada nueva'],['buds','Audífonos'],['cpap','CPAP'],['dam','Férula (DAM)'],['caf','Café tarde'],['alc','Alcohol'],['cong','Nariz tapada']];
+var SLV=[['giro','Todo gira'],['caida','Caída o vacío'],['flot','Flotar o inestable'],['peso','Peso o líquido en la cabeza']];
+var SLM=[['dolor','Dolor de cabeza'],['luz','Molesta la luz'],['ruido','Molesta el ruido'],['aura','Destellos o manchas'],['nau','Náusea']];
+var SLD=[['a','Menos de 5 min'],['b','5 min a 1 h'],['c','1 a 24 h'],['d','1 a 3 días'],['e','Más de 3 días']];
+var SLF=['Noches normales','Lado derecho con tope','Cama inclinada','Almohada nueva','CPAP','Férula (DAM)'];
+function slName(L,k){var r=L.filter(function(x){return x[0]===k})[0];return r?r[1]:''}
+function slDay(d){return new Date(d+'T00:00').toLocaleDateString('es-CO',{weekday:'short',day:'numeric',month:'short'})}
+function slFase(d){var o=null;S.sl.f.slice().sort(function(a,b){return a.d<b.d?-1:1}).forEach(function(f){if(f.d<=d)o=f});return o}
+function slAvg(L,k){var a=L.map(function(x){return x[k]}).filter(function(x){return typeof x==='number'});return a.length?a.reduce(function(p,c){return p+c},0)/a.length:null}
+function slNum(x){return x==null?'–':x.toFixed(1).replace('.',',')}
+function slNights(){return Object.keys(S.sl.n).sort().reverse()}
+function slGroups(){var G=[];S.sl.f.slice().sort(function(a,b){return a.d<b.d?-1:1}).forEach(function(f){G.push({f:f,L:[]})});slNights().forEach(function(d){var f=slFase(d);G.forEach(function(g){if(g.f===f)g.L.push(S.sl.n[d])})});return G}
+SCREENS.sueno=function(){
+  if(!S.unlocked)return SCREENS.med().replace('<div class="tt">Salud</div>','<div class="tt">Sueño y vértigo</div>');
+  var h=hdr('Sueño y vértigo','20 segundos cada mañana');
+  if(!S.slOk)return h+card('','<div class="empty">Cargando…</div>');
+  var t=key(today()),N=slNights(),hoy=S.sl.n[t],fa=slFase(t),nx=S.sl.f.filter(function(f){return f.d>t})[0];
+  h+=card('Anoche',(hoy?'<div class="hint">Ya la registraste. Puedes corregirla.</div>':'<div class="hint">¿Cómo dormiste?</div>')+'<button class="btn p f" id="sl_n">'+(hoy?'Editar la noche':'Registrar la noche')+'</button><button class="btn f" id="sl_v">Registrar episodio de vértigo</button>');
+  h+=card('Prueba en curso',nx?'<div class="hint"><b>'+esc(nx.n)+'</b> · empieza esta noche</div><button class="btn f" id="sl_f">Cambiar de prueba</button>':fa?'<div class="hint"><b>'+esc(fa.n)+'</b> · desde el '+slDay(fa.d)+' · noche '+(Math.round((today()-new Date(fa.d+'T00:00'))/864e5)+1)+'</div><button class="btn f" id="sl_f">Cambiar de prueba</button>':'<div class="hint">Haz un solo cambio a la vez para saber qué funciona. Empieza con 5 noches normales.</div><button class="btn f" id="sl_f">Empezar una prueba</button>');
+  var G=slGroups().filter(function(g){return g.L.length});
+  if(G.length)h+=card('Comparación por prueba','<div class="slt"><div class="slh"><span>Prueba</span><span>Noches</span><span>Energía</span><span>Cabeza</span><span>Cuello</span></div>'+G.map(function(g){return '<div><span>'+esc(g.f.n)+'</span><span>'+g.L.length+'</span><span>'+slNum(slAvg(g.L,'e'))+'</span><span>'+slNum(slAvg(g.L,'c'))+'</span><span>'+slNum(slAvg(g.L,'k'))+'</span></div>'}).join('')+'</div><div class="hint">Promedios de 0 a 10. En energía, más es mejor; en dolor, menos es mejor. Con menos de 5 noches no saques conclusiones.</div>');
+  h+=card('Últimas noches',N.length?tiles(N.slice(0,10).map(function(d){var x=S.sl.n[d];return row({ic:IC.cal,t:slDay(d),s:[slName(SLP,x.p),'energía '+x.e,'cabeza '+x.c,'cuello '+x.k].filter(Boolean).join(' · '),at:'data-sln="'+esc(d)+'"'})})):'<div class="empty">Aún no hay noches registradas.</div>');
+  if(S.sl.v.length)h+=card('Episodios de vértigo',tiles(S.sl.v.slice().sort(function(a,b){return a.d<b.d?1:-1}).slice(0,10).map(function(x){return row({ic:IC.pulse,t:slDay(x.d)+(x.h?' · '+hhmm(x.h):''),s:[slName(SLV,x.t),slName(SLD,x.u)].concat(x.m.map(function(m){return slName(SLM,m)})).filter(Boolean).join(' · '),at:'data-slv="'+esc(x.id)+'"'})})));
+  if(N.length||S.sl.v.length)h+=card('Para el médico','<div class="hint">Resumen de los últimos 30 días, listo para pegar o mostrar.</div><button class="btn f" id="sl_r">Ver resumen</button>');
+  return h};
+function slChips(id,L,sel){return '<div class="chips" id="'+id+'">'+L.map(function(x){return '<button type="button" class="chip'+(sel.indexOf(x[0])>=0?' on':'')+'" data-k="'+x[0]+'">'+x[1]+'</button>'}).join('')+'</div>'}
+function slBind(id,one){[].forEach.call(document.querySelectorAll('#'+id+' .chip'),function(b){b.onclick=function(){if(one)[].forEach.call(document.querySelectorAll('#'+id+' .chip'),function(o){if(o!==b)o.classList.remove('on')});b.classList.toggle('on')}})}
+function slGet(id){return [].map.call(document.querySelectorAll('#'+id+' .on'),function(b){return b.dataset.k})}
+function slRange(id,t,v){return '<label>'+t+': <b id="'+id+'_b">'+(v==null?'sin marcar':v)+'</b></label><input type="range" class="slr" id="'+id+'" min="0" max="10" step="1" value="'+(v==null?5:v)+'"'+(v==null?'':' data-t="1"')+'>'}
+function slRB(id){var r=$('#'+id);r.oninput=r.onclick=function(){r.dataset.t='1';$('#'+id+'_b').textContent=r.value}}
+function slVal(id){var r=$('#'+id);return r.dataset.t?+r.value:null}
+function slNight(d){
+  var ex=S.sl.n[d],x=ex||{p:'',e:null,c:null,k:null,g:0,x:[],s:null};S.modal={sl:1};
+  modalShell('<div class="tt" style="font-size:24px;line-height:28px">Noche que terminó el '+slDay(d)+'</div><label>¿En qué posición amaneciste?</label>'+slChips('sl_p',SLP,[x.p])+
+   slRange('sl_e','Energía al despertar',x.e)+slRange('sl_c','Dolor de cabeza',x.c)+slRange('sl_k','Dolor de cuello',x.k)+
+   '<label>Al despertar</label>'+slChips('sl_g',[['g','Sentí peso o líquido en la cabeza']],x.g?['g']:[])+
+   '<label>Minutos de ronquido (Samsung Health, opcional)</label><input id="sl_s" type="number" inputmode="numeric" min="0" max="900" value="'+(x.s==null?'':x.s)+'">'+
+   '<label>¿Qué hubo esa noche?</label>'+slChips('sl_x',SLX,x.x)+'<div class="hint" id="sl_er" style="color:var(--state-bad)"></div>'+
+   '<div class="acts"><button class="btn p" id="sl_ok">Guardar</button><button class="btn" id="m_x">Cerrar</button></div>'+(ex?'<button class="btn w f" id="sl_d" style="margin-top:8px">Eliminar</button>':''));
+  slBind('sl_p',1);slBind('sl_g');slBind('sl_x');slRB('sl_e');slRB('sl_c');slRB('sl_k');$('#m_x').onclick=closeModal;
+  $('#sl_ok').onclick=function(){var e=slVal('sl_e'),c=slVal('sl_c'),k=slVal('sl_k');if(e==null||c==null||k==null){$('#sl_er').textContent='Mueve las tres barras: energía, cabeza y cuello.';return}
+    var s=parseInt($('#sl_s').value,10);S.sl.n[d]={p:slGet('sl_p')[0]||'ns',e:e,c:c,k:k,g:slGet('sl_g').length?1:0,x:slGet('sl_x'),s:s>=0?s:null};saveSl();closeModal()};
+  var q=$('#sl_d');if(q)q.onclick=function(){if(confirm('¿Eliminar esta noche?')){delete S.sl.n[d];saveSl();closeModal()}}
+}
+function slVert(id){
+  var ex=id?S.sl.v.filter(function(v){return v.id===id})[0]:null,n=new Date(),x=ex||{id:'v'+Date.now(),d:key(n),h:pad(n.getHours())+':'+pad(n.getMinutes()),t:'',u:'',m:[],q:''};S.modal={sl:1};
+  modalShell('<div class="tt" style="font-size:24px;line-height:28px">Episodio de vértigo</div><label>Fecha</label><input id="vt_d" type="date" value="'+esc(x.d)+'"><label>Hora</label><input id="vt_h" type="time" value="'+esc(x.h)+'"><label>¿Qué sentiste?</label>'+slChips('vt_t',SLV,[x.t])+'<label>¿Cuánto duró?</label>'+slChips('vt_u',SLD,[x.u])+'<label>¿Vino con algo más?</label>'+slChips('vt_m',SLM,x.m)+'<label>¿Qué estabas haciendo? (opcional)</label><input id="vt_q" maxlength="140" placeholder="Ej: girar en la cama" value="'+esc(x.q)+'"><div class="hint" id="vt_er" style="color:var(--state-bad)"></div><div class="acts"><button class="btn p" id="vt_ok">Guardar</button><button class="btn" id="m_x">Cerrar</button></div>'+(ex?'<button class="btn w f" id="vt_del" style="margin-top:8px">Eliminar</button>':''));
+  slBind('vt_t',1);slBind('vt_u',1);slBind('vt_m');$('#m_x').onclick=closeModal;
+  $('#vt_ok').onclick=function(){var t=slGet('vt_t')[0],u=slGet('vt_u')[0];if(!t||!u||!$('#vt_d').value){$('#vt_er').textContent='Marca qué sentiste y cuánto duró.';return}
+    var o={id:x.id,d:$('#vt_d').value,h:$('#vt_h').value,t:t,u:u,m:slGet('vt_m'),q:$('#vt_q').value.trim()};S.sl.v=S.sl.v.filter(function(v){return v.id!==o.id}).concat([o]);saveSl();closeModal()};
+  var q=$('#vt_del');if(q)q.onclick=function(){if(confirm('¿Eliminar este episodio?')){S.sl.v=S.sl.v.filter(function(v){return v.id!==x.id});saveSl();closeModal()}}
+}
+function slFaseM(){S.modal={sl:1};
+  modalShell('<div class="tt" style="font-size:24px;line-height:28px">¿Qué vas a probar?</div><div class="hint">Empieza esta noche. Deja unas 2 semanas antes de cambiar.</div><div class="stk" style="margin-top:12px">'+SLF.map(function(f){return '<button class="btn f" data-slf="'+esc(f)+'">'+esc(f)+'</button>'}).join('')+'</div><button class="btn f" id="m_x" style="margin-top:12px">Cerrar</button>');
+  $('#m_x').onclick=closeModal;[].forEach.call(document.querySelectorAll('[data-slf]'),function(b){b.onclick=function(){var t=addDays(key(today()),1);S.sl.f=S.sl.f.filter(function(f){return f.d!==t}).concat([{d:t,n:b.dataset.slf}]);saveSl();closeModal()}})
+}
+function slReport(){
+  var from=addDays(key(today()),-29),N=slNights().filter(function(d){return d>=from}),L=N.map(function(d){return S.sl.n[d]}),V=S.sl.v.filter(function(v){return v.d>=from}).sort(function(a,b){return a.d<b.d?-1:1}),o=[];
+  o.push('REGISTRO DE SUEÑO Y VÉRTIGO (últimos 30 días)','Autorreporte del paciente, no es una medición médica.','');
+  o.push('Noches registradas: '+N.length);
+  if(L.length){o.push('Promedios (0 a 10): energía '+slNum(slAvg(L,'e'))+', dolor de cabeza '+slNum(slAvg(L,'c'))+', dolor de cuello '+slNum(slAvg(L,'k')));
+    o.push('Noches con dolor de cabeza al despertar: '+L.filter(function(x){return x.c>0}).length);
+    o.push('Noches con peso o líquido en la cabeza al despertar: '+L.filter(function(x){return x.g}).length);
+    if(slAvg(L,'s')!=null)o.push('Ronquido promedio según el celular: '+Math.round(slAvg(L,'s'))+' min')}
+  slGroups().filter(function(g){return g.L.length}).forEach(function(g){o.push('- '+g.f.n+' ('+g.L.length+' noches): energía '+slNum(slAvg(g.L,'e'))+', cabeza '+slNum(slAvg(g.L,'c'))+', cuello '+slNum(slAvg(g.L,'k')))});
+  var ok=V.filter(function(v){return 'bcd'.indexOf(v.u)>=0});
+  o.push('','Episodios de vértigo: '+V.length+' ('+ok.length+' de 5 minutos a 72 horas)');
+  o.push('Con al menos un síntoma asociado (dolor, luz, ruido, aura o náusea): '+V.filter(function(v){return v.m.length}).length);
+  V.forEach(function(v){o.push('- '+slDay(v.d)+(v.h?' '+v.h:'')+': '+slName(SLV,v.t)+', '+slName(SLD,v.u).toLowerCase()+(v.m.length?', con '+v.m.map(function(m){return slName(SLM,m).toLowerCase()}).join(', '):'')+(v.q?'. Contexto: '+v.q:''))});
+  var tx=o.join('\n');S.modal={sl:1};
+  modalShell('<div class="tt" style="font-size:24px;line-height:28px">Resumen</div><textarea id="sl_ta" readonly style="height:46vh;border-radius:20px;font-size:13px;line-height:19px"></textarea><div class="acts"><button class="btn p" id="sl_cp">Copiar</button><button class="btn" id="m_x">Cerrar</button></div>');
+  $('#sl_ta').value=tx;$('#m_x').onclick=closeModal;$('#sl_cp').onclick=function(){var b=this,ta=$('#sl_ta');ta.select();var ok2=false;try{ok2=document.execCommand('copy')}catch(e){}if(!ok2&&navigator.clipboard)navigator.clipboard.writeText(tx);b.textContent='Copiado'}
+}
+document.addEventListener('click',function(e){var t=e.target.closest&&e.target.closest('#sl_n,#sl_v,#sl_f,#sl_r,[data-sln],[data-slv]');if(!t||S.scr!=='sueno'||!S.slOk||!S.unlocked)return;
+  if(t.id==='sl_n')slNight(key(today()));else if(t.id==='sl_v')slVert();else if(t.id==='sl_f')slFaseM();else if(t.id==='sl_r')slReport();else if(t.dataset.sln)slNight(t.dataset.sln);else if(t.dataset.slv)slVert(t.dataset.slv)});
 // ---------- Plano de la casa: editor 2D (medidas reales) + maqueta 3D
 var PFT={
   sofa:['Sofá',2.0,0.9,0.85,'#6f86a3'],tv:['TV',1.2,0.1,0.7,'#15181c'],cama:['Cama',1.4,1.9,0.55,'#c9a98a'],mesa:['Mesa',1.2,0.8,0.75,'#b98b5e'],
@@ -2540,7 +2623,7 @@ function mqSummary(D){
 function mqSearch(q){
   var Q=nn(q);if(!Q)return[];var out=[],seen={};
   var add=function(go,label,small){var k=go+'|'+label;if(seen[k]||out.length>=10)return;seen[k]=1;out.push([go,label,small])};
-  [['Casa','casa'],['Bartolo','bartolo'],['Moto','moto'],['Cupones','cupones'],['Cámaras','camaras'],['Equipos','equipos'],['Recompras','compras'],['Calendario','agenda'],['Bitácora Neat','bitacora'],['Permiso','bitacora'],['Suscripciones','subs'],['Barbería','barb'],['Plano de la casa','plano'],['Fraat','fraat'],['Closet','closet'],['Aseo y basura','aseo'],['Ajustes','ajustes'],['Vencimientos y avisos','avisos'],['Salud','med']].forEach(function(s){if(nn(s[0]).indexOf(Q)>=0)add(s[1],s[0],'Pantalla')});
+  [['Casa','casa'],['Bartolo','bartolo'],['Moto','moto'],['Cupones','cupones'],['Cámaras','camaras'],['Equipos','equipos'],['Recompras','compras'],['Calendario','agenda'],['Bitácora Neat','bitacora'],['Permiso','bitacora'],['Suscripciones','subs'],['Barbería','barb'],['Plano de la casa','plano'],['Fraat','fraat'],['Closet','closet'],['Aseo y basura','aseo'],['Ajustes','ajustes'],['Vencimientos y avisos','avisos'],['Salud','med'],['Sueño y vértigo','sueno']].forEach(function(s){if(nn(s[0]).indexOf(Q)>=0)add(s[1],s[0],'Pantalla')});
   S.D.items.forEach(function(it){if(nn(it.name).indexOf(Q)>=0)add(it.cat==='sub'?'subs':it.cat,it.name,it.date?'vence '+it.date:'')});
   S.todo.forEach(function(i){if(nn(i.summary).indexOf(Q)>=0)add('compras',i.summary,i.status==='completed'?'hecho':'por comprar')});
   D0eq().forEach(function(e){if(nn(e.n).indexOf(Q)>=0)add('equipos',e.n,'Equipo')});
