@@ -2211,6 +2211,7 @@ function loadSl(){send({type:'frontend/get_user_data',key:'vida_sueno'},function
 function saveSl(){if(S.ready&&S.slOk)send({type:'frontend/set_user_data',key:'vida_sueno',value:S.sl})}
 var SLP=[['der','Lado derecho'],['izq','Lado izquierdo'],['sup','Boca arriba'],['mix','Varias'],['ns','No sé']];
 var SLX=[['giro','Tope en la espalda'],['cama','Cama inclinada'],['alm','Almohada nueva'],['buds','Audífonos'],['cpap','CPAP'],['dam','Férula (DAM)'],['caf','Café tarde'],['alc','Alcohol'],['cong','Nariz tapada']];
+var SLW=[['ruido','Ruido'],['ahogo','Ahogo'],['pres','Presión en la cabeza'],['tens','Tensión en el cuerpo'],['bano','Ganas de ir al baño'],['alar','Alarma'],['solo','Solo']];
 var SLV=[['giro','Todo gira'],['caida','Caída o vacío'],['flot','Flotar o inestable'],['peso','Peso o líquido en la cabeza']];
 var SLM=[['dolor','Dolor de cabeza'],['luz','Molesta la luz'],['ruido','Molesta el ruido'],['aura','Destellos o manchas'],['nau','Náusea']];
 var SLD=[['a','Menos de 5 min'],['b','5 min a 1 h'],['c','1 a 24 h'],['d','1 a 3 días'],['e','Más de 3 días']];
@@ -2231,7 +2232,7 @@ SCREENS.sueno=function(){
   h+=card('Prueba en curso',nx?'<div class="hint"><b>'+esc(nx.n)+'</b> · empieza esta noche</div><button class="btn f" id="sl_f">Cambiar de prueba</button>':fa?'<div class="hint"><b>'+esc(fa.n)+'</b> · desde el '+slDay(fa.d)+' · noche '+(Math.round((today()-new Date(fa.d+'T00:00'))/864e5)+1)+'</div><button class="btn f" id="sl_f">Cambiar de prueba</button>':'<div class="hint">Haz un solo cambio a la vez para saber qué funciona. Empieza con 5 noches normales.</div><button class="btn f" id="sl_f">Empezar una prueba</button>');
   var G=slGroups().filter(function(g){return g.L.length});
   if(G.length)h+=card('Comparación por prueba','<div class="slt"><div class="slh"><span>Prueba</span><span>Noches</span><span>Energía</span><span>Cabeza</span><span>Cuello</span></div>'+G.map(function(g){return '<div><span>'+esc(g.f.n)+'</span><span>'+g.L.length+'</span><span>'+slNum(slAvg(g.L,'e'))+'</span><span>'+slNum(slAvg(g.L,'c'))+'</span><span>'+slNum(slAvg(g.L,'k'))+'</span></div>'}).join('')+'</div><div class="hint">Promedios de 0 a 10. En energía, más es mejor; en dolor, menos es mejor. Con menos de 5 noches no saques conclusiones.</div>');
-  h+=card('Últimas noches',N.length?tiles(N.slice(0,10).map(function(d){var x=S.sl.n[d];return row({ic:IC.cal,t:slDay(d),s:[slName(SLP,x.p),'energía '+x.e,'cabeza '+x.c,'cuello '+x.k].filter(Boolean).join(' · '),at:'data-sln="'+esc(d)+'"'})})):'<div class="empty">Aún no hay noches registradas.</div>');
+  h+=card('Últimas noches',N.length?tiles(N.slice(0,10).map(function(d){var x=S.sl.n[d];return row({ic:IC.cal,t:slDay(d),s:[slName(SLP,x.p),'energía '+x.e,'cabeza '+x.c,'cuello '+x.k,(x.w||[]).length?'te despertó: '+x.w.map(function(w){return slName(SLW,w).toLowerCase()}).join(', ')+(x.wh?' ('+hhmm(x.wh)+')':''):''].filter(Boolean).join(' · '),at:'data-sln="'+esc(d)+'"'})})):'<div class="empty">Aún no hay noches registradas.</div>');
   if(S.sl.v.length)h+=card('Episodios de vértigo',tiles(S.sl.v.slice().sort(function(a,b){return a.d<b.d?1:-1}).slice(0,10).map(function(x){return row({ic:IC.pulse,t:slDay(x.d)+(x.h?' · '+hhmm(x.h):''),s:[slName(SLV,x.t),slName(SLD,x.u)].concat(x.m.map(function(m){return slName(SLM,m)})).filter(Boolean).join(' · '),at:'data-slv="'+esc(x.id)+'"'})})));
   if(N.length||S.sl.v.length)h+=card('Para el médico','<div class="hint">Resumen de los últimos 30 días, listo para pegar o mostrar.</div><button class="btn f" id="sl_r">Ver resumen</button>');
   return h};
@@ -2242,16 +2243,17 @@ function slRange(id,t,v){return '<label>'+t+': <b id="'+id+'_b">'+(v==null?'sin 
 function slRB(id){var r=$('#'+id);r.oninput=r.onclick=function(){r.dataset.t='1';$('#'+id+'_b').textContent=r.value}}
 function slVal(id){var r=$('#'+id);return r.dataset.t?+r.value:null}
 function slNight(d){
-  var ex=S.sl.n[d],x=ex||{p:'',e:null,c:null,k:null,g:0,x:[],s:null};S.modal={sl:1};
+  var ex=S.sl.n[d],x=ex||{p:'',e:null,c:null,k:null,g:0,x:[],s:null,w:[],wh:''};S.modal={sl:1};
   modalShell('<div class="tt" style="font-size:24px;line-height:28px">Noche que terminó el '+slDay(d)+'</div><label>¿En qué posición amaneciste?</label>'+slChips('sl_p',SLP,[x.p])+
    slRange('sl_e','Energía al despertar',x.e)+slRange('sl_c','Dolor de cabeza',x.c)+slRange('sl_k','Dolor de cuello',x.k)+
+   '<label>¿Qué te despertó? (puedes marcar varias)</label>'+slChips('sl_w',SLW,x.w||[])+'<label>¿A qué hora? (opcional)</label><input id="sl_wh" type="time" value="'+esc(x.wh||'')+'">'+
    '<label>Al despertar</label>'+slChips('sl_g',[['g','Sentí peso o líquido en la cabeza']],x.g?['g']:[])+
    '<label>Minutos de ronquido (Samsung Health, opcional)</label><input id="sl_s" type="number" inputmode="numeric" min="0" max="900" value="'+(x.s==null?'':x.s)+'">'+
    '<label>¿Qué hubo esa noche?</label>'+slChips('sl_x',SLX,x.x)+'<div class="hint" id="sl_er" style="color:var(--state-bad)"></div>'+
    '<div class="acts"><button class="btn p" id="sl_ok">Guardar</button><button class="btn" id="m_x">Cerrar</button></div>'+(ex?'<button class="btn w f" id="sl_d" style="margin-top:8px">Eliminar</button>':''));
-  slBind('sl_p',1);slBind('sl_g');slBind('sl_x');slRB('sl_e');slRB('sl_c');slRB('sl_k');$('#m_x').onclick=closeModal;
+  slBind('sl_p',1);slBind('sl_g');slBind('sl_w');slBind('sl_x');slRB('sl_e');slRB('sl_c');slRB('sl_k');$('#m_x').onclick=closeModal;
   $('#sl_ok').onclick=function(){var e=slVal('sl_e'),c=slVal('sl_c'),k=slVal('sl_k');if(e==null||c==null||k==null){$('#sl_er').textContent='Mueve las tres barras: energía, cabeza y cuello.';return}
-    var s=parseInt($('#sl_s').value,10);S.sl.n[d]={p:slGet('sl_p')[0]||'ns',e:e,c:c,k:k,g:slGet('sl_g').length?1:0,x:slGet('sl_x'),s:s>=0?s:null};saveSl();closeModal()};
+    var s=parseInt($('#sl_s').value,10);S.sl.n[d]={p:slGet('sl_p')[0]||'ns',e:e,c:c,k:k,g:slGet('sl_g').length?1:0,x:slGet('sl_x'),s:s>=0?s:null,w:slGet('sl_w'),wh:$('#sl_wh').value};saveSl();closeModal()};
   var q=$('#sl_d');if(q)q.onclick=function(){if(confirm('¿Eliminar esta noche?')){delete S.sl.n[d];saveSl();closeModal()}}
 }
 function slVert(id){
@@ -2273,6 +2275,7 @@ function slReport(){
   if(L.length){o.push('Promedios (0 a 10): energía '+slNum(slAvg(L,'e'))+', dolor de cabeza '+slNum(slAvg(L,'c'))+', dolor de cuello '+slNum(slAvg(L,'k')));
     o.push('Noches con dolor de cabeza al despertar: '+L.filter(function(x){return x.c>0}).length);
     o.push('Noches con peso o líquido en la cabeza al despertar: '+L.filter(function(x){return x.g}).length);
+    var wk=SLW.map(function(w){return [w[1],L.filter(function(x){return (x.w||[]).indexOf(w[0])>=0}).length]}).filter(function(w){return w[1]}).sort(function(a,b){return b[1]-a[1]});if(wk.length)o.push('Qué lo despertó (noches): '+wk.map(function(w){return w[0].toLowerCase()+' '+w[1]}).join(', '));
     if(slAvg(L,'s')!=null)o.push('Ronquido promedio según el celular: '+Math.round(slAvg(L,'s'))+' min')}
   slGroups().filter(function(g){return g.L.length}).forEach(function(g){o.push('- '+g.f.n+' ('+g.L.length+' noches): energía '+slNum(slAvg(g.L,'e'))+', cabeza '+slNum(slAvg(g.L,'c'))+', cuello '+slNum(slAvg(g.L,'k')))});
   var ok=V.filter(function(v){return 'bcd'.indexOf(v.u)>=0});
